@@ -56,6 +56,10 @@ enum class GnssFixType {
   RTK_FIXED = 4
 };
 
+// Name of a fix type, e.g. "RTK_FLOAT". Returns "INVALID" for a value that is not
+// an enumerator. Defined in fusioncore.cpp next to the other enum names.
+const char* to_string(GnssFixType t);
+
 // ─── GNSS quality parameters ─────────────────────────────────────────────────
 
 struct GnssParams {

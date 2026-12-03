@@ -1008,6 +1008,30 @@ enum class SensorHealth {
   NOT_INIT
 };
 
+// ---------------------------------------------------------------------------
+// Names for the public enums.
+//
+// These used to live only in the ROS node, so anyone using this library directly
+// got an integer and had to read this header to learn that 8 means
+// IMPLAUSIBLE_JUMP. Each returns the enumerator's own name, and "INVALID" for a
+// value that is not an enumerator.
+//
+// The switches behind them have no default case and are compiled with -Wswitch
+// as an error, so adding an enumerator without naming it fails the build. That
+// has gone wrong before: three GNSS reasons were once missing from the node's
+// table, and every fix those gates rejected was published as NOT_PROCESSED.
+// to_string(sensors::GnssFixType) is declared in sensors/gnss.hpp.
+// ---------------------------------------------------------------------------
+const char* to_string(HeadingSource s);
+const char* to_string(GnssRejectionReason r);
+const char* to_string(TrackHeadingState s);
+const char* to_string(EncoderRejectionReason r);
+const char* to_string(ImuRejectionReason r);
+const char* to_string(VslamRejectionReason r);
+const char* to_string(HeadingRejectionReason r);
+const char* to_string(MagRejectionReason r);
+const char* to_string(SensorHealth h);
+
 struct FusionCoreStatus {
   bool         initialized          = false;
   SensorHealth imu_health           = SensorHealth::NOT_INIT;

@@ -8,6 +8,31 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`to_string()` for every public enum in the core library (#153).** `HeadingSource`,
+  `SensorHealth`, `TrackHeadingState`, `sensors::GnssFixType` and the GNSS, encoder, IMU,
+  VSLAM, heading and magnetometer rejection reasons each have a `const char* to_string(...)`
+  overload declared next to the enum. The names used to live only in `fusion_node.cpp`, so
+  anyone using the library without ROS got an integer. The switches have no default case
+  and are compiled with `-Wswitch` as an error, so an enumerator added without a name fails
+  the build instead of being reported under another name. New `test_enum_names.cpp` walks
+  every enumerator and checks the name is non-empty, unique and not the `"INVALID"`
+  fallback.
+
+### Changed
+
+- **The ROS node uses the core name tables instead of its own copies.** The seven
+  `*_reason_str` / `track_heading_state_str` helpers in `fusion_node.cpp` are gone. The
+  strings published in the debug messages are unchanged.
+
+### Fixed
+
+- **A heading validated by the GPS rotation bootstrap is no longer logged as `GPS_TRACK`.**
+  The "Heading validated" log and `heading_source_str` had no case for
+  `HeadingSource::GPS_ROTATION`; the first fell through to its `GPS_TRACK` initial value and
+  the second returned `"unknown"`.
+
 ---
 
 ## [0.5.1]: 2026-11-17
