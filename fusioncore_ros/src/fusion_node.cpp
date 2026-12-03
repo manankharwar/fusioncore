@@ -2925,14 +2925,14 @@ private:
           "sigma_z=%.2f m limit %.1f, d2=%.1f, chi2 threshold=%.1f). "
           "NavSatFix has no DOP: this gate reads gnss.max_sigma_xy / "
           "gnss.max_sigma_z in metres, not gnss.max_hdop / gnss.max_vdop.",
-          gnss_reason_str(dbg.reason).c_str(),
+          fusioncore::to_string(dbg.reason),
           fix.sigma_xy, max_sigma_xy_,
           fix.sigma_z,  max_sigma_z_,
           dbg.mahalanobis_sq, dbg.chi2_threshold);
       } else {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
           "GNSS fix rejected: %s (hdop=%.2f, vdop=%.2f, d2=%.1f, threshold=%.1f)",
-          gnss_reason_str(dbg.reason).c_str(),
+          fusioncore::to_string(dbg.reason),
           fix.hdop, fix.vdop, dbg.mahalanobis_sq, dbg.chi2_threshold);
       }
     }
@@ -3067,14 +3067,7 @@ private:
         "raise gnss.track_heading_min_dist, or provide an absolute heading source.",
         st.distance_traveled, sig, lever_max);
     } else {
-      const char* src = "GPS_TRACK";
-      switch (st.heading_source) {
-        case fusioncore::HeadingSource::DUAL_ANTENNA:    src = "DUAL_ANTENNA"; break;
-        case fusioncore::HeadingSource::MAGNETOMETER:    src = "MAGNETOMETER"; break;
-        case fusioncore::HeadingSource::IMU_ORIENTATION: src = "IMU_ORIENTATION"; break;
-        case fusioncore::HeadingSource::GPS_TRACK:       src = "GPS_TRACK"; break;
-        case fusioncore::HeadingSource::NONE:            src = "NONE"; break;
-      }
+      const char* src = fusioncore::to_string(st.heading_source);
       RCLCPP_INFO(get_logger(),
         "Heading validated at %.1f m with %.1f deg 1-sigma (source %s).",
         st.distance_traveled, sig, src);
@@ -3279,7 +3272,7 @@ private:
     if (!accepted) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
         "GPSFix rejected: %s (hdop=%.2f, d2=%.1f, threshold=%.1f)",
-        gnss_reason_str(dbg.reason).c_str(),
+        fusioncore::to_string(dbg.reason),
         fix.hdop,
         dbg.mahalanobis_sq,
         dbg.chi2_threshold);
@@ -3442,7 +3435,7 @@ private:
       const auto& debug = fc_->get_magnetometer_debug();
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
         "Magnetometer heading update rejected (%s)",
-        mag_reason_str(debug.reason).c_str());
+        fusioncore::to_string(debug.reason));
     }
   }
 
@@ -3501,56 +3494,6 @@ private:
       st.continuity_limit_m);
   }
 
-  static const char * encoder_reason_str(fusioncore::EncoderRejectionReason r)
-  {
-    switch (r) {
-      case fusioncore::EncoderRejectionReason::NOT_PROCESSED: return "NOT_PROCESSED";
-      case fusioncore::EncoderRejectionReason::ACCEPTED:      return "ACCEPTED";
-      case fusioncore::EncoderRejectionReason::CHI2_FAILED:   return "CHI2_FAILED";
-      case fusioncore::EncoderRejectionReason::NOT_FINITE:    return "NOT_FINITE";
-    }
-    return "unknown";
-  }
-
-  // Three gates share imu_outliers, so the count cannot say which one fired.
-  // They point at different parameters: rate at a noisy gyro or accelerometer,
-  // roll/pitch at a tilted or vibrating mount, orientation at a 9-axis IMU
-  // disagreeing with the filter's own attitude. See #124.
-  static const char * imu_reason_str(fusioncore::ImuRejectionReason r)
-  {
-    switch (r) {
-      case fusioncore::ImuRejectionReason::NOT_PROCESSED:    return "NOT_PROCESSED";
-      case fusioncore::ImuRejectionReason::ACCEPTED:         return "ACCEPTED";
-      case fusioncore::ImuRejectionReason::CHI2_RATE:        return "CHI2_RATE";
-      case fusioncore::ImuRejectionReason::CHI2_ROLL_PITCH:  return "CHI2_ROLL_PITCH";
-      case fusioncore::ImuRejectionReason::CHI2_ORIENTATION: return "CHI2_ORIENTATION";
-      case fusioncore::ImuRejectionReason::NOT_FINITE:       return "NOT_FINITE";
-    }
-    return "unknown";
-  }
-
-  static const char * vslam_reason_str(fusioncore::VslamRejectionReason r)
-  {
-    switch (r) {
-      case fusioncore::VslamRejectionReason::NOT_PROCESSED: return "NOT_PROCESSED";
-      case fusioncore::VslamRejectionReason::ACCEPTED:      return "ACCEPTED";
-      case fusioncore::VslamRejectionReason::CHI2_FAILED:   return "CHI2_FAILED";
-      case fusioncore::VslamRejectionReason::NOT_FINITE:    return "NOT_FINITE";
-    }
-    return "unknown";
-  }
-
-  static const char * heading_reason_str(fusioncore::HeadingRejectionReason r)
-  {
-    switch (r) {
-      case fusioncore::HeadingRejectionReason::NOT_PROCESSED: return "NOT_PROCESSED";
-      case fusioncore::HeadingRejectionReason::ACCEPTED:      return "ACCEPTED";
-      case fusioncore::HeadingRejectionReason::CHI2_FAILED:   return "CHI2_FAILED";
-      case fusioncore::HeadingRejectionReason::NOT_FINITE:    return "NOT_FINITE";
-    }
-    return "unknown";
-  }
-
   static const char * heading_source_str(fusioncore::HeadingSource src)
   {
     switch (src) {
@@ -3559,6 +3502,7 @@ private:
       case fusioncore::HeadingSource::IMU_ORIENTATION: return "IMU_ORIENTATION (9-axis IMU)";
       case fusioncore::HeadingSource::GPS_TRACK:       return "GPS_TRACK";
       case fusioncore::HeadingSource::MAGNETOMETER:    return "MAGNETOMETER";
+      case fusioncore::HeadingSource::GPS_ROTATION:    return "GPS_ROTATION (lever-arm arc)";
     }
     return "unknown";
   }
@@ -3646,60 +3590,6 @@ private:
       "warning is expected and can be ignored.", when);
   }
 
-  // Converts a GnssRejectionReason enum to the string stored in the message.
-  static std::string gnss_reason_str(fusioncore::GnssRejectionReason r)
-  {
-    switch (r) {
-      case fusioncore::GnssRejectionReason::ACCEPTED:        return "ACCEPTED";
-      case fusioncore::GnssRejectionReason::FIX_TYPE_LOW:    return "FIX_TYPE_LOW";
-      case fusioncore::GnssRejectionReason::HDOP_HIGH:       return "HDOP_HIGH";
-      case fusioncore::GnssRejectionReason::VDOP_HIGH:       return "VDOP_HIGH";
-      case fusioncore::GnssRejectionReason::MIN_SATS:        return "MIN_SATS";
-      case fusioncore::GnssRejectionReason::CHI2_FAILED:     return "CHI2_FAILED";
-      case fusioncore::GnssRejectionReason::DELAY_TOO_LARGE: return "DELAY_TOO_LARGE";
-      // These three were missing, so every fix the jump gate or the sigma gate
-      // rejected was published as NOT_PROCESSED on /fusion/debug/gnss_status.
-      // A user watching that topic saw fixes vanish with no stated cause, and
-      // so did our own live_monitor.py during the 2026-08-03 field run.
-      case fusioncore::GnssRejectionReason::IMPLAUSIBLE_JUMP: return "IMPLAUSIBLE_JUMP";
-      case fusioncore::GnssRejectionReason::SIGMA_XY_HIGH:   return "SIGMA_XY_HIGH";
-      case fusioncore::GnssRejectionReason::CONTINUITY_BREAK: return "CONTINUITY_BREAK";
-      case fusioncore::GnssRejectionReason::SIGMA_Z_HIGH:    return "SIGMA_Z_HIGH";
-      case fusioncore::GnssRejectionReason::NOT_FINITE:      return "NOT_FINITE";
-      case fusioncore::GnssRejectionReason::QUALITY_OTHER:   return "QUALITY_OTHER";
-      case fusioncore::GnssRejectionReason::NOT_PROCESSED:   return "NOT_PROCESSED";
-    }
-    return "NOT_PROCESSED";
-  }
-
-  // Converts a TrackHeadingState enum to the string stored in the message.
-  static std::string track_heading_state_str(fusioncore::TrackHeadingState s)
-  {
-    switch (s) {
-      case fusioncore::TrackHeadingState::NOT_ATTEMPTED:     return "NOT_ATTEMPTED";
-      case fusioncore::TrackHeadingState::FUSED:             return "FUSED";
-      case fusioncore::TrackHeadingState::STRONGER_SOURCE:   return "STRONGER_SOURCE";
-      case fusioncore::TrackHeadingState::MOTION_UNSUITABLE: return "MOTION_UNSUITABLE";
-      case fusioncore::TrackHeadingState::BASELINE_SHORT:    return "BASELINE_SHORT";
-      case fusioncore::TrackHeadingState::SIGMA_HIGH:        return "SIGMA_HIGH";
-      case fusioncore::TrackHeadingState::CHI2_FAILED:       return "CHI2_FAILED";
-      case fusioncore::TrackHeadingState::WINDOW_HAD_TURN:   return "WINDOW_HAD_TURN";
-    }
-    return "NOT_ATTEMPTED";
-  }
-
-  static std::string mag_reason_str(fusioncore::MagRejectionReason r)
-  {
-    switch (r) {
-      case fusioncore::MagRejectionReason::CHI2_FAILED:     return "CHI2_FAILED";
-      case fusioncore::MagRejectionReason::FIELD_MAGNITUDE: return "FIELD_MAGNITUDE";
-      case fusioncore::MagRejectionReason::NOT_FINITE:      return "NOT_FINITE";
-      case fusioncore::MagRejectionReason::NOT_PROCESSED:   return "NOT_PROCESSED";
-      case fusioncore::MagRejectionReason::ACCEPTED:        return "ACCEPTED";
-    }
-    return "NOT_PROCESSED";
-  }
-
   // Publishes /fusion/debug/gnss_status from the debug struct the core just populated.
   // Called from gnss_callback and gps_fix_callback immediately after update_gnss().
   void publish_gnss_status(const rclcpp::Time& stamp)
@@ -3711,7 +3601,7 @@ private:
     msg.header.stamp     = stamp;
     msg.header.frame_id  = odom_frame_;
     msg.accepted         = d.accepted;
-    msg.rejection_reason = gnss_reason_str(d.reason);
+    msg.rejection_reason = fusioncore::to_string(d.reason);
     msg.mahalanobis_sq   = d.mahalanobis_sq;
     msg.chi2_threshold   = d.chi2_threshold;
     msg.hdop             = d.hdop;
@@ -3724,7 +3614,7 @@ private:
     msg.position_sigma_y = d.position_sigma_y;
     msg.lever_arm_used   = d.lever_arm_used;
     msg.heading_sigma_deg = d.heading_sigma_deg;
-    msg.track_heading_state       = track_heading_state_str(d.track_heading_state);
+    msg.track_heading_state       = fusioncore::to_string(d.track_heading_state);
     msg.track_heading_baseline_m  = d.track_heading_baseline_m;
     msg.track_heading_window_turn_deg = d.track_heading_window_turn_deg;
     {
@@ -4029,7 +3919,7 @@ private:
       health_to_level(status.imu_health),
       health_to_str(status.imu_health),
       {{"outlier_count",  std::to_string(status.imu_outliers)},
-       {"last_reason",    imu_reason_str(status.imu_reason)},
+       {"last_reason",    fusioncore::to_string(status.imu_reason)},
        {"last_chi2",      std::to_string(status.imu_chi2)}}));
 
     // Encoder
@@ -4047,7 +3937,7 @@ private:
       health_to_str(status.gnss_health),
       {{"outlier_count",        std::to_string(status.gnss_outliers)},
        {"heading_outliers",     std::to_string(status.hdg_outliers)},
-       {"heading_last_reason",  heading_reason_str(status.heading_reason)},
+       {"heading_last_reason",  fusioncore::to_string(status.heading_reason)},
        {"heading_last_chi2",    std::to_string(status.heading_chi2)},
        {"messages_lost",        std::to_string(messages_lost_.load())},
        {"reanchors",            std::to_string(status.gnss_reanchors)},
@@ -4060,7 +3950,7 @@ private:
         health_to_level(status.vslam_health),
         health_to_str(status.vslam_health),
         {{"outlier_count", std::to_string(status.vslam_outliers)},
-         {"last_reason",   vslam_reason_str(status.vslam_reason)},
+         {"last_reason",   fusioncore::to_string(status.vslam_reason)},
          {"last_chi2",     std::to_string(status.vslam_chi2)}}));
     }
 
@@ -4143,7 +4033,7 @@ private:
       fh.gnss_parked_sigma_declared = status.gnss_parked_sigma_declared;
       fh.gnss_parked_correlation    = status.gnss_parked_correlation;
       fh.gnss_parked_inflation      = status.gnss_parked_inflation;
-      fh.encoder_reason             = encoder_reason_str(status.encoder_reason);
+      fh.encoder_reason             = fusioncore::to_string(status.encoder_reason);
       fh.encoder_chi2               = status.encoder_chi2;
       fh.encoder_chi2_threshold     = status.encoder_chi2_threshold;
       fh.gnss_chi2_max       = status.gnss_chi2_max;
@@ -4155,16 +4045,16 @@ private:
 
       fh.gnss_in_coast           = status.gnss_in_coast;
       fh.gnss_consecutive_rejects = status.gnss_consecutive_rejects;
-      // gnss_reason_str is the single table for these names. A local copy of it
+      // fusioncore::to_string is the single table for these names. A local copy of it
       // here had gone stale and published an empty string for the three newest
       // reasons, which is worse than a wrong name because it reads as "no
       // rejection has happened".
-      fh.gnss_last_reject_reason = gnss_reason_str(status.gnss_last_rejection_reason);
+      fh.gnss_last_reject_reason = fusioncore::to_string(status.gnss_last_rejection_reason);
       if (status.gnss_last_rejection_reason == fusioncore::GnssRejectionReason::NOT_PROCESSED ||
           status.gnss_last_rejection_reason == fusioncore::GnssRejectionReason::ACCEPTED) {
         fh.gnss_last_reject_reason.clear();
       }
-      fh.mag_last_reject_reason = mag_reason_str(status.mag_last_rejection_reason);
+      fh.mag_last_reject_reason = fusioncore::to_string(status.mag_last_rejection_reason);
       if (status.mag_last_rejection_reason == fusioncore::MagRejectionReason::NOT_PROCESSED ||
           status.mag_last_rejection_reason == fusioncore::MagRejectionReason::ACCEPTED) {
         fh.mag_last_reject_reason.clear();
@@ -4184,12 +4074,12 @@ private:
       };
       const auto& gnss_tally = fc_->gnss_outcome_tally();
       for (int i = 0; i < fusioncore::GNSS_REJECTION_REASON_COUNT; ++i) {
-        append_tally("gnss:", gnss_reason_str(
+        append_tally("gnss:", fusioncore::to_string(
           static_cast<fusioncore::GnssRejectionReason>(i)), gnss_tally[i]);
       }
       const auto& mag_tally = fc_->mag_outcome_tally();
       for (int i = 0; i < fusioncore::MAG_REJECTION_REASON_COUNT; ++i) {
-        append_tally("mag:", mag_reason_str(
+        append_tally("mag:", fusioncore::to_string(
           static_cast<fusioncore::MagRejectionReason>(i)), mag_tally[i]);
       }
       append_tally("gnss:",  "NO_FIX_REPORTED", gnss_no_fix_tally_[0]);
