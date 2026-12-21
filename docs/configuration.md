@@ -207,6 +207,18 @@ fusioncore:
     # Leave 0.0 when FusionCore can self-correct via GPS: the constant heading
     # offset is absorbed by the filter over time.
 
+    magnetometer.mount_yaw_offset_rad: 0.0
+    # How the sensor is bolted on: rotation of the magnetometer's axes from the
+    # robot's body axes about z (rad), counterclockwise positive seen from above.
+    # A sensor whose +x points to the robot's left is +1.5708. Declination is
+    # where you are and changes when the robot moves to another site; the mount
+    # offset is fixed to the robot. Keep them apart so a config copied to another
+    # robot or site stays meaningful. Applied before tilt compensation, so it
+    # holds on slopes too.
+    # To measure it: set it and declination_rad to 0.0, park the robot level on a
+    # known true heading psi (ENU yaw), and read the magnetometer heading h.
+    # Then mount_yaw_offset_rad = h - psi - declination (wrap to [-pi, pi]).
+
     magnetometer.hard_iron: [0.0, 0.0, 0.0]
     # Constant bias offset in body frame (Tesla): [x, y, z].
     # Estimated by rotating the sensor through a full circle and computing

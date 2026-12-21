@@ -659,6 +659,9 @@ public:
     declare_parameter("magnetometer.noise_rad",      0.05);
     declare_parameter("magnetometer.chi2_threshold", 9.21);
     declare_parameter("magnetometer.declination_rad", 0.0);
+    // Mounting yaw of the magnetometer's axes relative to the body (rad, CCW
+    // positive). Kept apart from declination: one is the bolt-on, one is the site.
+    declare_parameter("magnetometer.mount_yaw_offset_rad", 0.0);
     // Hard iron bias (Tesla): [bx, by, bz]. Estimated from calibration.
     declare_parameter("magnetometer.hard_iron",
       std::vector<double>{0.0, 0.0, 0.0});
@@ -1116,6 +1119,8 @@ public:
     config.mag.noise_rad      = get_parameter("magnetometer.noise_rad").as_double();
     config.mag.chi2_threshold = get_parameter("magnetometer.chi2_threshold").as_double();
     config.mag.declination_rad = get_parameter("magnetometer.declination_rad").as_double();
+    config.mag.mount_yaw_offset_rad =
+      get_parameter("magnetometer.mount_yaw_offset_rad").as_double();
     config.mag.field_strength  = get_parameter("magnetometer.field_strength").as_double();
     config.mag.field_tolerance = get_parameter("magnetometer.field_tolerance").as_double();
 
@@ -1159,10 +1164,11 @@ public:
     if (mag_enabled_) {
       RCLCPP_INFO(get_logger(),
         "Magnetometer heading fusion enabled on topic: %s "
-        "(noise=%.3f rad, declination=%.3f rad)",
+        "(noise=%.3f rad, declination=%.3f rad, mount yaw=%.3f rad)",
         mag_topic_.c_str(),
         config.mag.noise_rad,
-        config.mag.declination_rad);
+        config.mag.declination_rad,
+        config.mag.mount_yaw_offset_rad);
     }
 
     config.ground_constraint_vz_sigma  = get_parameter("ground_constraint.vz_sigma").as_double();

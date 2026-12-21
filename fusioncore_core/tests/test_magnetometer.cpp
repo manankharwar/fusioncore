@@ -176,6 +176,99 @@ TEST(MagnetometerTest, DeclinationRecoversTrueYaw) {
   }
 }
 
+// ─── Mounting yaw, kept apart from declination (issue #98) ───────────────────
+
+// Field a level body at true ENU yaw psi reads, in the axes of a magnetometer that
+// is rotated by mount about z from the body: (sin(psi + D + mount), cos(...)).
+static Eigen::Vector3d level_field_in_sensor(double psi, double D, double mount) {
+  return Eigen::Vector3d(std::sin(psi + D + mount), std::cos(psi + D + mount), 0.0);
+}
+
+static double wrap(double a) { return std::atan2(std::sin(a), std::cos(a)); }
+
+// Each constant alone rotates the reported heading by exactly minus itself.
+TEST(MagnetometerTest, MountYawOffsetAloneRotatesHeading) {
+  const Eigen::Vector3d m(std::sin(0.4), std::cos(0.4), 0.0);
+  MagParams base;
+  const double yaw0 = mag_yaw_from_field(m.x(), m.y(), m.z(), base, 0.0, 0.0);
+  for (double mount : {-1.6, -0.3, 0.25, 1.5708, 3.0}) {
+    MagParams p;
+    p.mount_yaw_offset_rad = mount;
+    const double yaw = mag_yaw_from_field(m.x(), m.y(), m.z(), p, 0.0, 0.0);
+    EXPECT_NEAR(wrap(yaw - yaw0), wrap(-mount), 1e-9) << "mount=" << mount;
+  }
+}
+
+// A sensor turned 90 deg left has its +x along the body's +y. When the body faces
+// magnetic east the field lies along body +y, so the sensor sees it on its own +x
+// and, unaligned, would report a heading of +90 deg. With the mount set, the
+// heading is the body's.
+TEST(MagnetometerTest, MountYawOffsetQuarterTurn) {
+  MagParams unset;
+  EXPECT_NEAR(mag_yaw_from_field(1.0, 0.0, 0.0, unset, 0.0, 0.0), M_PI / 2.0, 1e-9);
+
+  MagParams p;
+  p.mount_yaw_offset_rad = M_PI / 2.0;
+  EXPECT_NEAR(mag_yaw_from_field(1.0, 0.0, 0.0, p, 0.0, 0.0), 0.0, 1e-9);
+}
+
+// The two constants add: on level ground (mount, D) gives the same heading as
+// (0, mount + D), and the forward model's true yaw comes back for every pair.
+TEST(MagnetometerTest, MountYawOffsetAndDeclinationAdd) {
+  for (double D : {-0.18, 0.0, 0.27}) {
+    for (double mount : {-1.78, 0.0, 0.2, 1.5708}) {
+      for (double psi : {0.0, 1.0, -2.0, 3.0}) {
+        const Eigen::Vector3d m = level_field_in_sensor(psi, D, mount);
+
+        MagParams both;
+        both.declination_rad = D;
+        both.mount_yaw_offset_rad = mount;
+        const double yaw = mag_yaw_from_field(m.x(), m.y(), m.z(), both, 0.0, 0.0);
+        EXPECT_NEAR(wrap(yaw - psi), 0.0, 1e-9)
+          << "D=" << D << " mount=" << mount << " psi=" << psi;
+
+        MagParams summed;
+        summed.declination_rad = D + mount;
+        const double yaw_summed =
+          mag_yaw_from_field(m.x(), m.y(), m.z(), summed, 0.0, 0.0);
+        EXPECT_NEAR(wrap(yaw - yaw_summed), 0.0, 1e-9)
+          << "D=" << D << " mount=" << mount << " psi=" << psi;
+      }
+    }
+  }
+}
+
+// Roll and pitch are body angles, so the mount rotation has to be undone before
+// tilt compensation. With a real vertical field component, subtracting the mount
+// after tilt compensation would be off by degrees here.
+TEST(MagnetometerTest, MountYawOffsetHoldsWhenTilted) {
+  const double D = 0.1;
+  const double mount = 0.6;
+  for (double roll : {-0.3, 0.0, 0.25}) {
+    for (double pitch : {-0.35, 0.0, 0.2}) {
+      for (double psi : {0.0, 1.2, -2.5}) {
+        // Levelled field the tilt compensation should recover, with a downward
+        // component like a mid-latitude site.
+        const Eigen::Vector3d h(std::sin(psi + D), std::cos(psi + D), -0.8);
+        const Eigen::Matrix3d tilt =
+          (Eigen::AngleAxisd(pitch, Eigen::Vector3d::UnitY()) *
+           Eigen::AngleAxisd(roll, Eigen::Vector3d::UnitX())).toRotationMatrix();
+        const Eigen::Vector3d m_body = tilt.transpose() * h;
+        const Eigen::Vector3d m_sensor =
+          Eigen::AngleAxisd(-mount, Eigen::Vector3d::UnitZ()) * m_body;
+
+        MagParams p;
+        p.declination_rad = D;
+        p.mount_yaw_offset_rad = mount;
+        const double yaw = mag_yaw_from_field(
+          m_sensor.x(), m_sensor.y(), m_sensor.z(), p, roll, pitch);
+        EXPECT_NEAR(wrap(yaw - psi), 0.0, 1e-9)
+          << "roll=" << roll << " pitch=" << pitch << " psi=" << psi;
+      }
+    }
+  }
+}
+
 // ─── Test 5: Hard iron correction ────────────────────────────────────────────
 
 TEST(MagnetometerTest, HardIronCorrection) {
