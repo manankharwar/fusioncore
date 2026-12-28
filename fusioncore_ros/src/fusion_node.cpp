@@ -1287,6 +1287,34 @@ public:
     // Instead, initialize lazily on the first IMU message using its timestamp.
     pending_init_ = true;
 
+    // Sensor wait: populate the expected set based on configured sources.
+    // This has to come before the first subscription. The node spins on a
+    // MultiThreadedExecutor, so an IMU message can be handled while this function
+    // is still running, and an empty expected set counts as complete.
+    if (wait_for_all_sensors_) {
+      sensors_expected_.clear();
+      sensors_received_.clear();
+      sensor_wait_done_ = false;
+      sensors_expected_.insert("IMU");
+      sensors_expected_.insert("Encoder");
+      // gnss_enabled_ too: otherwise an indoor robot with GNSS switched off
+      // still blocks for the full sensor-wait timeout on a fix that is
+      // never coming, which is the exact case gnss.enabled exists for.
+      if (gnss_enabled_ && reference_use_first_fix_)
+        sensors_expected_.insert("GNSS");
+      if (!imu2_topic_.empty())            sensors_expected_.insert("IMU2");
+      if (!encoder2_topic_.empty())        sensors_expected_.insert("Encoder2");
+      if (!vslam_topic_.empty())           sensors_expected_.insert("VSLAM");
+      if (!gnss_vel_topic_.empty())        sensors_expected_.insert("GPSVel");
+      if (!radar_vel_topic_.empty())       sensors_expected_.insert("RadarVel");
+      if (!heading_topic_.empty() ||
+          !azimuth_topic_.empty())         sensors_expected_.insert("Heading");
+      if (!gnss2_topic_.empty())           sensors_expected_.insert("GNSS2");
+      activate_time_ = this->now().seconds();
+      RCLCPP_INFO(get_logger(), "Waiting for %zu sensor(s) before starting filter.",
+        sensors_expected_.size());
+    }
+
     rclcpp::SubscriptionOptions sensor_opts;
     sensor_opts.callback_group = sensor_cb_group_;
 
@@ -1641,31 +1669,6 @@ public:
         RCLCPP_INFO(get_logger(), "State checkpoint loaded from %s at t=%.3f",
           checkpoint_path_.c_str(), t);
       });
-
-    // Sensor wait: populate the expected set based on configured sources.
-    if (wait_for_all_sensors_) {
-      sensors_expected_.clear();
-      sensors_received_.clear();
-      sensor_wait_done_ = false;
-      sensors_expected_.insert("IMU");
-      sensors_expected_.insert("Encoder");
-      // gnss_enabled_ too: otherwise an indoor robot with GNSS switched off
-      // still blocks for the full sensor-wait timeout on a fix that is
-      // never coming, which is the exact case gnss.enabled exists for.
-      if (gnss_enabled_ && reference_use_first_fix_)
-        sensors_expected_.insert("GNSS");
-      if (!imu2_topic_.empty())            sensors_expected_.insert("IMU2");
-      if (!encoder2_topic_.empty())        sensors_expected_.insert("Encoder2");
-      if (!vslam_topic_.empty())           sensors_expected_.insert("VSLAM");
-      if (!gnss_vel_topic_.empty())        sensors_expected_.insert("GPSVel");
-      if (!radar_vel_topic_.empty())       sensors_expected_.insert("RadarVel");
-      if (!heading_topic_.empty() ||
-          !azimuth_topic_.empty())         sensors_expected_.insert("Heading");
-      if (!gnss2_topic_.empty())           sensors_expected_.insert("GNSS2");
-      activate_time_ = this->now().seconds();
-      RCLCPP_INFO(get_logger(), "Waiting for %zu sensor(s) before starting filter.",
-        sensors_expected_.size());
-    }
 
     RCLCPP_INFO(get_logger(), "FusionCore active. Listening for sensors.");
     return CallbackReturn::SUCCESS;
