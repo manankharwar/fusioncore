@@ -260,6 +260,12 @@ fusioncore:
     # constant offset is absorbed over time.
     magnetometer.declination_rad: 0.0
 
+    # Mounting yaw (radians): rotation of the magnetometer's axes from the robot's
+    # body axes about z, counterclockwise positive. Separate from declination:
+    # declination is where you are, this is how the sensor is bolted on.
+    # 0.0 = sensor axes aligned with the body.
+    magnetometer.mount_yaw_offset_rad: 0.0
+
     # Hard iron correction (Tesla): constant bias offset in body frame.
     # Calibrate using imu_calib or by rotating the sensor through a full circle.
     # Format: [x, y, z]

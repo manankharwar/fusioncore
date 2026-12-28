@@ -39,6 +39,16 @@ struct MagParams {
   // outages: the filter self-corrects for the constant offset via GPS.
   double declination_rad = 0.0;
 
+  // Mounting yaw (rad): how far the magnetometer's axes are rotated about z from
+  // the robot's body axes, positive counterclockwise seen from above (ENU). A
+  // sensor whose +x points 90 deg to the left of the robot's forward axis has
+  // +pi/2. This is a property of how the sensor is bolted on and does not change
+  // with location, unlike declination_rad, which is where you are. Applied to the
+  // corrected field before tilt compensation, so it is exact at any roll and
+  // pitch; on level ground it shifts the heading by exactly -mount_yaw_offset_rad,
+  // the same direction as declination. 0.0 = aligned (default).
+  double mount_yaw_offset_rad = 0.0;
+
   // Hard iron correction: constant bias offset in body frame (Tesla).
   // Estimated once using imu_calib or magneto, or by rotating the sensor
   // through a full circle and computing (max + min) / 2 per axis.
@@ -115,6 +125,12 @@ inline double mag_yaw_from_field(
   // Hard/soft iron correction: m_c = S * (m_raw - b)
   Eigen::Vector3d m_raw(mx, my, mz);
   Eigen::Vector3d m_c = p.soft_iron * (m_raw - p.hard_iron);
+
+  // Rotate from the sensor's axes into the body frame. Roll and pitch below are
+  // body angles, so this has to happen before tilt compensation.
+  if (p.mount_yaw_offset_rad != 0.0) {
+    m_c = Eigen::AngleAxisd(p.mount_yaw_offset_rad, Eigen::Vector3d::UnitZ()) * m_c;
+  }
 
   const double r = roll;
   const double q = pitch;

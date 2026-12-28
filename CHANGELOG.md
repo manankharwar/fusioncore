@@ -8,6 +8,22 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`magnetometer.mount_yaw_offset_rad`: the magnetometer's mounting yaw, kept apart from
+  declination (#98).** Until now `declination_rad` was the only constant in the heading
+  path, so a sensor not aligned with the body had its mounting angle folded into the
+  declination, and the value stopped meaning anything once the robot moved to another
+  site. The new parameter is the rotation of the sensor's axes from the body's about z,
+  counterclockwise positive. It is applied to the corrected field before tilt
+  compensation, because roll and pitch are body angles; on level ground it shifts the
+  heading by exactly minus itself, the same direction as declination, so the two add.
+  Subtracting it after tilt compensation instead was tried and is off by up to 0.24 rad
+  with up to 20 degrees of roll and pitch and a mid-latitude vertical field. Default 0.0,
+  so nothing changes for existing configs. Four new tests in `test_magnetometer.cpp` (each
+  constant alone, a quarter-turn mount, the two adding at level, exact at roll and pitch).
+  Not measured on hardware.
+
 ---
 
 ## [0.5.1]: 2026-11-17
